@@ -1,7 +1,6 @@
 import { CanActivate, ExecutionContext, HttpException, Inject, Injectable } from '@nestjs/common';
 import { createHash } from 'crypto';
 import type { RedisClientType } from 'redis';
-import { times } from './times.js';
 
 const CHECK_SCRIPT = `
 local apiKey = KEYS[1]
@@ -32,20 +31,15 @@ export class DumpsterfireGuard implements CanActivate {
   constructor(@Inject('REDIS_CLIENTS') private redisClients: RedisClientType[]) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const start = performance.now();
-    try {
-      const apiKey = context.switchToHttp().getRequest().headers['x-api-key'];
+    const apiKey = context.switchToHttp().getRequest().headers['x-api-key'];
 
-      const hash = parseInt(createHash('md5').update(apiKey).digest('hex').slice(0, 8), 16);
-      const redis = this.redisClients[hash % this.redisClients.length];
+    const hash = parseInt(createHash('md5').update(apiKey).digest('hex').slice(0, 8), 16);
+    const redis = this.redisClients[hash % this.redisClients.length];
 
-      const allowed = await redis.eval(CHECK_SCRIPT, { keys: [apiKey] });
+    const allowed = await redis.eval(CHECK_SCRIPT, { keys: [apiKey] });
 
-      if (!allowed) throw new HttpException('Too Many Requests', 429);
+    if (!allowed) throw new HttpException('Too Many Requests', 429);
 
-      return true;
-    } finally {
-      times.push(performance.now() - start);
-    }
+    return true;
   }
 }

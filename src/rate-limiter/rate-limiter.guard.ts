@@ -1,7 +1,6 @@
 import { CanActivate, ExecutionContext, HttpException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { createHash } from 'crypto';
 import type { RedisClientType } from 'redis';
-import { times } from './times.js';
 
 const SYNC_SCRIPT = `
 local apiKey = KEYS[1]
@@ -76,24 +75,19 @@ export class RateLimiterGuard implements CanActivate {
   }
 
   canActivate(context: ExecutionContext): boolean {
-    const start = performance.now();
-    try {
-      const apiKey = context.switchToHttp().getRequest().headers['x-api-key'];
+    const apiKey = context.switchToHttp().getRequest().headers['x-api-key'];
 
-      if (!apiKey) throw new UnauthorizedException();
+    if (!apiKey) throw new UnauthorizedException();
 
-      if (!this.counters.get(apiKey)) {
-        this.counters.set(apiKey, { requests: 0, waitUntil: 0 });
-      }
-
-      const entry = this.counters.get(apiKey)!;
-
-      if (entry.requests >= 100 || Date.now() < entry.waitUntil) throw new HttpException('Too Many Requests', 429);
-
-      entry.requests++;
-      return true;
-    } finally {
-      times.push(performance.now() - start);
+    if (!this.counters.get(apiKey)) {
+      this.counters.set(apiKey, { requests: 0, waitUntil: 0 });
     }
+
+    const entry = this.counters.get(apiKey)!;
+
+    if (entry.requests >= 100 || Date.now() < entry.waitUntil) throw new HttpException('Too Many Requests', 429);
+
+    entry.requests++;
+    return true;
   }
 }
