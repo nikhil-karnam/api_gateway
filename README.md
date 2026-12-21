@@ -19,7 +19,7 @@ At 1,000 requests per second, across 6 runs:
 | Batched | 1.0–1.3 ms |
 | Per-request | 4.3–8.6 ms |
 
-Both designs handled about 20,000 requests per second before slowing down. The Node servers ran out first, not Redis. I had 3 Redis shards, and even with per-request checks, each shard was only about 9% busy, so each could take roughly 80,000 requests per second. This checks out with the common 100,000 requests per second Redis metric. It's probably a little bit lower here due to a longer Lua script. Lua is used for atomicity.
+Both designs handled about 20,000 requests per second before slowing down. The Node servers ran out first. I had 3 Redis shards, and even with per-request checks, each shard was only about 9% busy, which computes to 80,000 requests per second at max capacity per shard. This checks out with the common 100,000 requests per second Redis metric. It's probably a little bit lower here due to a longer Lua script. Lua is used for atomicity.
 
 I kept the per-request design because batching saves a few milliseconds, which users can't notice, and extra Redis shards aren't an expensive investment, given the big capacity increases.
 
