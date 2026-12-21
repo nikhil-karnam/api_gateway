@@ -4,13 +4,13 @@ An API gateway built with NestJS, Redis, and Envoy. Envoy spreads requests acros
 
 **Per-request** checks Redis on every request. Each user's API key has a token bucket that holds up to 100 tokens and refills 100 tokens per second, and every request uses one. Nothing extra slips through, but every request waits on a trip to Redis. This is the usual way rate limiters are built.
 
-**Batched (Databricks's design)** lets each server count requests on its own, without asking Redis. Every 100 ms, each server reports its count to Redis, which subtracts the tokens used. If a user has gone over, Redis tells the servers to block them until the bucket refills. Requests never wait on Redis, but a user can briefly go over the limit between reports. The block that follows makes up for it, so the average still works out to 100 per second.
+**Batched (Databricks's style)** lets each server count requests on its own, without asking Redis. Every 100 ms, each server reports its count to Redis, which subtracts the tokens used. If a user has gone over, which can happen because Redis is visited only periodically, the token bucket goes into debt, and Redis tells the servers to block them until the bucket refills. Essentially, compensating for small bursts with longer cooldowns. So the average still works out to 100 tokens per second.
 
 API keys are spread across the 3 Redis instances by hash in both designs.
 
 ## Results
 
-3 servers behind Envoy, 3 Redis instances, and a simulated 2 ms round trip to Redis, about what servers see between data centers in the same cloud region.
+I simulated 2 ms round trip time to Redis, about what servers see between data centers in the same cloud region.
 
 At 1,000 requests per second, across 6 runs:
 
@@ -19,9 +19,9 @@ At 1,000 requests per second, across 6 runs:
 | Batched | 1.0–1.3 ms |
 | Per-request | 4.3–8.6 ms |
 
-Both designs handled about 20,000 requests per second before slowing down. The servers ran out first: each one maxed out its CPU core. Redis was barely working. Even with per-request checks, each Redis instance was only about 9% busy, so each could take roughly 80,000 requests per second, and adding another instance is cheap.
+Both designs handled about 20,000 requests per second before slowing down. The Node servers ran out first, not Redis. I had 3 Redis shards, and even with per-request checks, each shard was only about 9% busy, so each could take roughly 80,000 requests per second. This checks out with the common 100,000 requests per second Redis metric. It's probably a little bit lower here due to a longer Lua script. Lua is used for atomicity.
 
-So I kept the per-request design. Batching saves a few milliseconds, which users can't notice, and the extra Redis work is cheap to scale. Databricks had different problems: each check made two network trips, on a cloud network where the slowest 1% took 10 to 20 ms, and everything ran on a single Redis.
+I kept the per-request design because batching saves a few milliseconds, which users can't notice, and extra Redis shards aren't an expensive investment, given the big capacity increases.
 
 ## To Setup and Run
 
